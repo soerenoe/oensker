@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ønskelister du følger</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" type="image/png" href="/icon-512.png">
+  <style>
+    .note-section { margin-top: 1rem; }
+    .note-bullet { display: flex; justify-content: space-between; align-items: center; background: #fdfcfb; padding: 0.5rem; border-radius: 4px; margin-bottom: 0.5rem; border: 1px dashed var(--border); }
+    .note-bullet input { border: none; background: transparent; flex-grow: 1; margin-bottom: 0; min-height: auto; padding: 0; font-size: 0.9rem; }
+    .note-bullet input:focus { outline: none; }
+    .note-bullet button { background: none; border: none; color: var(--danger); cursor: pointer; font-size: 1.2rem; padding: 0 0.5rem; }
+    .add-note-wrapper { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+    .add-note-wrapper input { margin-bottom: 0; padding: 0.5rem; font-size: 0.9rem; }
+    .add-note-wrapper button { width: auto; padding: 0.5rem 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Ønskelister du følger</h1>
+  <p class="hint">Her finder du alle de ønskelister, du har åbnet. Dine gaveideer er private og gemmes kun på denne enhed.</p>
+
+  <!-- The Sync Button -->
+  <div id="sync-wrapper" style="display: none;">
+    <button id="syncBtn" class="btn secondary">Gem og send dette overblik til dig selv</button>
+    <p class="hint" style="text-align: center; font-size: 0.8rem; margin-top: -0.5rem;">Send linket til dig selv, så du kan se de ønskelister du følger på andre enheder.</p>
+  </div>
+
+  <div id="dashboardContainer"></div>
+
+  <script>
+    function formatDanishDate(dateString) {
+      if (!dateString) return '';
+      return new Date(dateString).toLocaleDateString('da-DK', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function getNotes(listId) {
+      return JSON.parse(localStorage.getItem(`oensker_bullets_${listId}`) || '[]');
+    }
+
+    function saveNotes(listId, notes) {
+      localStorage.setItem(`oensker_bullets_${listId}`, JSON.stringify(notes));
+      document.getElementById('sync-wrapper').style.display = 'block';
+    }
+
+    async function loadDashboard() {
+      const container = document.getElementById('dashboardContainer');
+      
+      // Check for synced data in the URL
+      const urlParams = new URLSearchParams(location.search);
+      if (urlParams.get('data')) {
+        try {
+          const decoded = JSON.parse(decodeURIComponent(escape(atob(urlParams.get('data')))));
+          if (decoded.lists) localStorage.setItem('oensker_followed_lists', JSON.stringify(decoded.lists));
+          if (decoded.notes) {
+            for (const [id, bullets] of Object.entries(decoded.notes)) {
+              localStorage.setItem(`oensker_bullets_${id}`, JSON.stringify(bullets));
+            }
+          }
+          // Clean the URL
+          window.history.replaceState({}, document.title, location.pathname);
+        } catch (e) { console.error("Kunne ikke indlæse link data", e); }
+      }
+
+      const savedLists = JSON.parse(localStorage.getItem('oensker_followed_lists') || '[]');
+
+      if (savedLists.length === 0) {
+        container.innerHTML = `<p>Du har endnu ikke gemt nogen lister. Når du åbner et gæstelink, dukker listen automatisk op her.</p>`;
+        return;
+      }
+
+      document.getElementById('sync-wrapper').style.display = 'block'; // Always show sync if they have lists
+
+      try {
+        const res = await fetch('/lists/batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ list_ids: savedLists })
+        });
+        const data = await res.json();
+
+        // Find lists that were deleted by the creator
+        const foundIds = data.lists.map(l => l.list_id);
+        const deletedIds = savedLists.filter(id => !foundIds.includes(id));
+
+        let html = '';
+
+        if (deletedIds.length > 0) {
+          html += `<div class="card" style="background: #fdf2f2; border-color: var(--danger);"><p style="color: var(--danger); margin: 0;">Listen er blevet slettet og findes ikke længere.</p></div>`;
+          // Auto-remove them from local storage
+          const nextSaved = savedLists.filter(id => foundIds.includes(id));
+          localStorage.setItem('oensker_followed_lists', JSON.stringify(nextSaved));
+        }
+
+        html += data.lists.map(l => {
+          const notes = getNotes(l.list_id);
+          let subtitle = l.event_name ? l.event_name : 'Ingen begivenhed';
+          if (l.event_date && subtitle.toLowerCase() !== 'jul') subtitle += ` • ${formatDanishDate(l.event_date)}`;
+
+          return `
+            <div class="card">
+              <h2>${l.title}</h2>
+              <div class="date-badge">${subtitle}</div>
+              <div style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem;">Af ${l.creator_name}</div>
+              
+              <div class="note-section">
+                <label style="font-size: 0.85rem; color: var(--text-muted);">Mine gaveideer:</label>
+                <div id="bullets-${l.list_id}">
+                  ${notes.map((note, i) => `
+                    <div class="note-bullet">
+                      <input type="text" value="${note}" onchange="updateBullet('${l.list_id}', ${i}, this.value)">
+                      <button onclick="removeBullet('${l.list_id}', ${i})">×</button>
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="add-note-wrapper">
+                  <input type="text" id="input-${l.list_id}" placeholder="Tilføj en ide..." onkeypress="if(event.key==='Enter') addBullet('${l.list_id}')">
+                  <button class="btn secondary" onclick="addBullet('${l.list_id}')">+</button>
+                </div>
+              </div>
+
+              <div style="margin-top: 1.5rem; display: flex; gap: 0.5rem;">
+                <a href="/guest-t3z6.html?list=${l.list_id}" class="btn" style="flex: 1;">Se listen</a>
+                <button class="btn danger" style="width: auto;" onclick="removeList('${l.list_id}')">Fjern</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        container.innerHTML = html;
+      } catch (err) {
+        console.error(err);
+        container.innerHTML = `<p>Der skete en fejl ved indlæsning af dine lister.</p>`;
+      }
+    }
+
+    // --- Bullet Logic ---
+    function addBullet(listId) {
+      const input = document.getElementById(`input-${listId}`);
+      const val = input.value.trim();
+      if (!val) return;
+      const notes = getNotes(listId);
+      notes.push(val);
+      saveNotes(listId, notes);
+      loadDashboard(); // Re-render
+    }
+
+    function updateBullet(listId, index, newValue) {
+      const notes = getNotes(listId);
+      notes[index] = newValue;
+      saveNotes(listId, notes);
+    }
+
+    function removeBullet(listId, index) {
+      const notes = getNotes(listId);
+      notes.splice(index, 1);
+      saveNotes(listId, notes);
+      loadDashboard();
+    }
+
+    function removeList(listId) {
+      if (!confirm('Er du sikker på, at du vil fjerne denne liste fra din oversigt? (Dine noter slettes også)')) return;
+      let savedLists = JSON.parse(localStorage.getItem('oensker_followed_lists') || '[]');
+      savedLists = savedLists.filter(id => id !== listId);
+      localStorage.setItem('oensker_followed_lists', JSON.stringify(savedLists));
+      localStorage.removeItem(`oensker_bullets_${listId}`);
+      loadDashboard();
+    }
+
+    // --- Sync Logic ---
+    document.getElementById('syncBtn').addEventListener('click', () => {
+      const savedLists = JSON.parse(localStorage.getItem('oensker_followed_lists') || '[]');
+      const notes = {};
+      savedLists.forEach(id => {
+        const b = getNotes(id);
+        if (b.length > 0) notes[id] = b;
+      });
+
+      const payload = { lists: savedLists, notes: notes };
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+      const url = `${location.origin}/guestdash-m4x9.html?data=${encoded}`;
+
+      if (navigator.share) {
+        navigator.share({ title: 'Mine Ønskelister', url: url }).catch(console.error);
+      } else {
+        navigator.clipboard.writeText(url);
+        alert('Link kopieret! Send det til dig selv.');
+      }
+    });
+
+    loadDashboard();
+  </script>
+</body>
+</html>

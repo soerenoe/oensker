@@ -248,6 +248,22 @@ export default {
 				});
 			}
 
+			// POST /lists/batch — fetch multiple lists for guest dashboard
+			if (path === "/lists/batch" && method === "POST") {
+				const { list_ids } = await request.json();
+				if (!list_ids || !Array.isArray(list_ids) || list_ids.length === 0) {
+					return json({ lists: [] });
+				}
+
+				const placeholders = list_ids.map(() => '?').join(',');
+				const lists = await env.oensker_db
+					.prepare(`SELECT list_id, title, event_name, event_date, creator_name FROM lists WHERE list_id IN (${placeholders})`)
+					.bind(...list_ids)
+					.all();
+
+				return json({ lists: lists.results });
+			}
+
 			// POST /lists/:id/items — add item (creator only)
 			if (path.match(/^\/lists\/[^/]+\/items$/) && method === "POST") {
 				const list_id = path.split("/")[2];

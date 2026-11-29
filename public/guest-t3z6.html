@@ -12,6 +12,10 @@
   <title>Ønskeliste</title>
 </head>
 <body>
+  <div style="margin-bottom: 1rem;">
+    <a href="/guestdash-m4x9.html" style="color: var(--text-muted); text-decoration: none; font-size: 0.9rem;">← Se alle mine gemte lister</a>
+  </div>
+
   <h1 id="listTitle">Indlæser...</h1>
   <div class="event-date" id="creatorName"></div>
   <div class="event-date" id="eventDate"></div>
@@ -67,6 +71,14 @@
     }
 
     async function loadList() {
+      // Auto-save this list to the guest's dashboard
+      if (listId) {
+        let savedLists = JSON.parse(localStorage.getItem('oensker_followed_lists') || '[]');
+        if (!savedLists.includes(listId)) {
+          savedLists.push(listId);
+          localStorage.setItem('oensker_followed_lists', JSON.stringify(savedLists));
+        }
+      }
       const res = await fetch(`/lists/${listId}/guest`);
       if (!res.ok) {
         document.getElementById('listTitle').textContent = 'Listen blev ikke fundet';
