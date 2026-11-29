@@ -238,7 +238,7 @@ export default {
 					)
 					.bind(list_id)
 					.all();
-
+http://localhost:8787/guestdash-m4x9
 				return json({
 					title: list.title,
 					event_name: list.event_name,

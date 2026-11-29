@@ -20,13 +20,13 @@
 </head>
 <body>
   <h1>Ønskelister du følger</h1>
-  <p class="hint">Her finder du alle de ønskelister, du har åbnet. Dine gaveideer er private og gemmes kun på denne enhed.</p>
+  <p class="hint">Her finder du alle de ønskelister, du har åbnet.</p>
 
   <!-- The Sync Button -->
   <div id="sync-wrapper" style="display: none;">
     <button id="syncBtn" class="btn secondary">Gem og send dette overblik til dig selv</button>
-    <p class="hint" style="text-align: center; font-size: 0.8rem; margin-top: -0.5rem;">Send linket til dig selv, så du kan se de ønskelister du følger på andre enheder.</p>
-  </div>
+    <p class="hint" style="text-align: center; font-size: 0.8rem; margin-top: 0.5rem;">Send linket til dig selv, så du kan se de ønskelister du følger på andre enheder.</p>
+</div>
 
   <div id="dashboardContainer"></div>
 
@@ -100,13 +100,17 @@
           if (l.event_date && subtitle.toLowerCase() !== 'jul') subtitle += ` • ${formatDanishDate(l.event_date)}`;
 
           return `
-            <div class="card">
-              <h2>${l.title}</h2>
+            <div class="card" style="position: relative; cursor: pointer;" onclick="window.location.href='/guest-t3z6.html?list=${l.list_id}'">
+              
+              <button class="btn danger" style="position: absolute; top: 1rem; right: 1rem; width: auto; padding: 0.2rem 0.6rem; font-size: 0.8rem; border-radius: 4px;" onclick="event.stopPropagation(); removeList('${l.list_id}')" title="Fjern liste">×</button>
+
+              <h2 style="padding-right: 2rem;">${l.title}</h2>
               <div class="date-badge">${subtitle}</div>
               <div style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem;">Af ${l.creator_name}</div>
               
-              <div class="note-section">
-                <label style="font-size: 0.85rem; color: var(--text-muted);">Mine gaveideer:</label>
+              <div class="note-section" onclick="event.stopPropagation()">
+                <label style="font-size: 1rem; color: var(--text-main); font-weight: 600;">Mine gaveideer:</label>
+                <p class="hint" style="font-size: 0.8rem; margin: 0.25rem 0 0.75rem 0;">Dine gaveideer er private og gemmes kun på denne enhed.</p>
                 <div id="bullets-${l.list_id}">
                   ${notes.map((note, i) => `
                     <div class="note-bullet">
@@ -121,10 +125,6 @@
                 </div>
               </div>
 
-              <div style="margin-top: 1.5rem; display: flex; gap: 0.5rem;">
-                <a href="/guest-t3z6.html?list=${l.list_id}" class="btn" style="flex: 1;">Se listen</a>
-                <button class="btn danger" style="width: auto;" onclick="removeList('${l.list_id}')">Fjern</button>
-              </div>
             </div>
           `;
         }).join('');
@@ -170,7 +170,7 @@
     }
 
     // --- Sync Logic ---
-    document.getElementById('syncBtn').addEventListener('click', () => {
+    document.getElementById('syncBtn').addEventListener('click', async () => {
       const savedLists = JSON.parse(localStorage.getItem('oensker_followed_lists') || '[]');
       const notes = {};
       savedLists.forEach(id => {
@@ -185,8 +185,22 @@
       if (navigator.share) {
         navigator.share({ title: 'Mine Ønskelister', url: url }).catch(console.error);
       } else {
-        navigator.clipboard.writeText(url);
-        alert('Link kopieret! Send det til dig selv.');
+        await navigator.clipboard.writeText(url);
+        
+        const btn = document.getElementById('syncBtn');
+        const originalText = btn.innerHTML;
+        const originalClass = btn.className;
+        
+        btn.innerHTML = '✓ Link kopieret';
+        btn.className = 'btn success';
+        
+        setTimeout(() => {
+          const btnToRestore = document.getElementById('syncBtn');
+          if (btnToRestore) {
+            btnToRestore.innerHTML = originalText;
+            btnToRestore.className = originalClass;
+          }
+        }, 5000);
       }
     });
 
